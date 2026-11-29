@@ -1,8 +1,8 @@
 """Gym 環境：1エピソード＝1回つかむ（1ステップ）。
 
-観測（Actor）：十字の高さプロファイル 36点、式の値（r, R, s, θ）、楕円の a, b        → 42個
+観測（Actor）：十字の高さプロファイル 40点（短軸17・長軸23）、式の値（r, R, s, θ）、楕円の a, b → 46個
 Critic だけ  ：本当の形（a, b, c, 中心の高さ）、キャリブレーションのずれ（x, y）、向きの誤差、摩擦 → 8個
-観測の並び：[Actor の 42個 | Critic だけの 8個]（policy.py で Actor 側は後ろ8個を 0 にする）
+観測の並び：[Actor の 46個 | Critic だけの 8個]（policy.py で Actor 側は後ろ8個を 0 にする）
 行動：[-1,1]^4 → 指の長さ方向 ±3、はさむ方向 ±3、高さ ±2 [mm]、ロール ±10°
 腫瘍はいつも原点・向き0（grasp.py の Tumor）。位置のずれ・向きの誤差は「推定した中心・向き」として、ハンドの置き方とプロファイルにだけ入れる
 """
@@ -11,7 +11,7 @@ import numpy as np
 
 from .baseline import hand_pose, press_formula, radius_from_profile, sphere_formula
 from .grasp import GraspSim, Tumor
-from .observation import U, V, estimate, profile
+from .observation import MAX_SLOPE, U, V, estimate, profile
 
 N_ACTOR, N_PRIV = len(U) + len(V) + 6, 8   # プロファイル＋（r, R, s, θ, a, b）
 ACT_SCALE = np.array([3.0, 3.0, 2.0, 10.0])
@@ -27,7 +27,7 @@ def sample_tumor(rng, kind=None, shapes=None, fingers=2):
     while True:
         k = kind or names[int(np.searchsorted(cum / cum[-1], rng.random(), side="right"))]
         b = rng.uniform(7.5, 12.5)
-        a, c = (b, b) if k == "sphere" else (b * rng.uniform(1.0, 2.0), b * rng.uniform(0.7, 1.0))
+        a, c = (b, b) if k == "sphere" else (b * rng.uniform(1.0, 2.5), b * rng.uniform(0.7, 1.0))
         e = rng.uniform(0.25, 0.75)
         rng.uniform(0, 180)   # もとは腫瘍の向き（いまは0に固定）。前の評価と同じ腫瘍になるように乱数だけ引く
         t = Tumor(a, b, c, c * (1 - 2 * e))
@@ -61,7 +61,9 @@ class GraspEnv(gym.Env):
         r_ = self.randomize
         calib = rng.uniform(-1, 1, 2) if r_ else np.zeros(2)          # 位置のずれ ±1
         yaw_err = rng.uniform(-3, 3) if r_ else 0.0                    # 楕円の向きの誤差 ±3°
-        sigma, drop = (rng.uniform(0.3, 0.7), rng.uniform(0, 0.1)) if r_ else (0.0, 0.0)
+        # 深度ノイズ・欠け・測れる傾きの上限（実機 D405：各点 σ 0.03〜0.3、約60°より急な面は測れない。observation.py）
+        sigma, drop = (rng.uniform(0.05, 0.3), rng.uniform(0, 0.05)) if r_ else (0.0, 0.0)
+        max_slope = rng.uniform(55, 65) if r_ else MAX_SLOPE
         mu = rng.uniform(0.5, 1.0) if r_ else 0.8                      # 摩擦
         # MuJoCo は接触する2つの摩擦の大きい方を使うので、ハンドだけでなく腫瘍・皮膚も同じ値にする
         self.sim.m.geom_friction[:, 0] = mu
@@ -69,8 +71,9 @@ class GraspEnv(gym.Env):
         # 推定した中心・向き（腫瘍は原点・向き0なので、ずれそのもの）で測ったプロファイル → 球の式
         self.center = calib
         self.yaw = yaw_err
-        pu, pv = profile(t, self.center, self.yaw, rng if r_ else None, sigma, drop)
-        R, r, a, b = estimate(pu, pv)
+        pu, pv = profile(t, self.center, self.yaw, rng if r_ else None, sigma, drop, max_slope)
+        R, r, a, b = estimate(pu, pv)                 # 測れなかった点（nan）は飛ばして計算
+        # 測れなかった点は、方策には 0 で入れる（下の nan_to_num。実機でも同じ）
         self.sr = (sphere_formula if self.fingers == 2 else press_formula)(R, r)
         actor = np.concatenate([pu, pv, [r, R, self.sr.s, self.sr.theta, a, b]]) / 10.0
         priv = np.array([t.a, t.b, t.c, t.center_z, *(calib * 10), yaw_err, mu * 10]) / 10.0

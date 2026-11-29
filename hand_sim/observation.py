@@ -2,32 +2,51 @@
 
 座標（プロファイルの向き）：u＝短軸方向（ゲル指側が＋）、v＝長軸方向（指先側が＋）。
 推定した腫瘍の中心と向き（キャリブレーションのずれ・向きの誤差を含む）を原点にとる。
+
+実機（D405、卒論/統合/section.py の cross_profile）に合わせていること（2026/11/29、φ25 の実機データで確認）
+  ・側面が急なところは測れない：D405 は傾きが約60°より急な面の深度が取れない（腫瘍のすそ、高さ0〜10mm が抜けて
+    プロファイルが崖のようになる）。シミュレーションでも傾き max_slope より急な点は nan（測れない）にする
+  ・測れなかった点は nan のまま返す。estimate は nan を飛ばして計算し、方策に入れるときは 0 で埋める（env.py の nan_to_num）。
+    実機でも同じ決まり（nan → 0）にする
+  ・r・R は短軸17点への円フィット（circle_fit.py、実機と同じ関数）。実機の深度ノイズは各点 σ 0.03〜0.3mm だった
 """
 import math
 
 import numpy as np
 
 from .baseline import radius_from_profile
+from .circle_fit import fit_upper_part
 
 U = np.arange(-16, 16.01, 2.0)   # 短軸方向 17点
-V = np.arange(-27, 27.01, 3.0)   # 長軸方向 19点（長軸の半径は最大25（a/b＝2）なので ±27 まで測る）
+V = np.arange(-33, 33.01, 3.0)   # 長軸方向 23点（長軸の半径は最大31.25（b 12.5 × a/b 2.5）なので ±33 まで測る）
 BAND = (-1.0, 0.0, 1.0)          # 線の幅 ±1 の帯を平均
 EDGE = 1.0                       # これより高ければ「腫瘍の上」とみなす（幅を測るとき）
+MAX_SLOPE = 60.0                 # これより急な面 [度] は測れない（実機の D405。乱数を入れないときの値）
+R_RANGE = (3.0, 30.0)            # 円フィットの r がこの範囲の外なら失敗とみなし、前のやり方（幅と最大値）に戻す
 
 
-def _ellipsoid_height(e, x, y):
-    """中心 (0, 0) の楕円体（短軸＝x・長軸＝y）の、点 (x, y) での高さ（皮膚から、上から見えるところだけ）"""
+def _ellipsoid_height(e, x, y, max_slope=90.0):
+    """中心 (0, 0) の楕円体（短軸＝x・長軸＝y）の、点 (x, y) での高さ（皮膚から、上から見えるところだけ）。
+    腫瘍の面の傾きが max_slope [度] より急なら nan（測れない）"""
     q = 1 - (x / e.b) ** 2 - (y / e.a) ** 2
-    return max(0.0, e.center_z + e.c * math.sqrt(q)) if q > 0 else 0.0
+    if q <= 0:
+        return 0.0                                           # 腫瘍の外＝皮膚
+    z = e.center_z + e.c * math.sqrt(q)
+    if z <= 0:
+        return 0.0                                           # 皮膚の下に埋まっている部分＝皮膚
+    sq = math.sqrt(q)
+    grad = math.hypot(e.c * x / (e.b ** 2 * sq), e.c * y / (e.a ** 2 * sq))
+    return z if math.degrees(math.atan(grad)) <= max_slope else math.nan
 
 
-def height(t, x, y):
+def height(t, x, y, max_slope=90.0):
     """世界の点 (x, y) での高さ。腫瘍は原点"""
-    return _ellipsoid_height(t, x, y)
+    return _ellipsoid_height(t, x, y, max_slope)
 
 
-def profile(t, center, yaw_deg, rng=None, sigma=0.0, drop=0.0):
-    """十字の高さプロファイル（短軸17点, 長軸15点）。ノイズ・欠けつき"""
+def profile(t, center, yaw_deg, rng=None, sigma=0.0, drop=0.0, max_slope=MAX_SLOPE):
+    """十字の高さプロファイル（短軸17点, 長軸23点）。ノイズ・欠けつき。測れなかった点は nan
+    各点は帯の3本の線のうち測れた線の平均（実機の cross_profile と同じ）"""
     yaw = math.radians(yaw_deg)
     eu = np.array([math.cos(yaw), math.sin(yaw)])          # 短軸（ゲル指側）
     ev = np.array([math.sin(yaw), -math.cos(yaw)])         # 長軸（指先側＝ハンドの −y）
@@ -35,17 +54,20 @@ def profile(t, center, yaw_deg, rng=None, sigma=0.0, drop=0.0):
 
     def h(u, v):
         p = c + u * eu + v * ev
-        return height(t, p[0], p[1])
+        return height(t, p[0], p[1], max_slope)
 
-    pu = np.array([np.mean([h(u, w) for w in BAND]) for u in U])
-    pv = np.array([np.mean([h(w, v) for w in BAND]) for v in V])
+    def mean(vals):
+        vals = [x for x in vals if not math.isnan(x)]
+        return np.mean(vals) if vals else np.nan
+
+    pu = np.array([mean([h(u, w) for w in BAND]) for u in U])
+    pv = np.array([mean([h(w, v) for w in BAND]) for v in V])
     if rng is not None:
         out = []
-        for p, x in ((pu, U), (pv, V)):
+        for p in (pu, pv):
             p = p + rng.normal(0, sigma, p.shape)
-            keep = rng.random(p.shape) >= drop
-            keep[[0, -1]] = True                            # 端は残す（補間のため）
-            out.append(np.interp(x, x[keep], p[keep]))      # 欠けたところは両隣から補間
+            p[rng.random(p.shape) < drop] = np.nan             # 欠け（たまたま測れなかった点）
+            out.append(p)
         pu, pv = out
     return pu, pv
 
@@ -53,7 +75,11 @@ def profile(t, center, yaw_deg, rng=None, sigma=0.0, drop=0.0):
 def _width(x, p):
     """プロファイルが EDGE を超えている幅。いちばん高い点からひと続きの範囲だけ数える
     （離れた点がノイズでたまたま EDGE を超えても、腫瘍の一部と思わないように）。
-    端は、内側の点の高さの半分になる位置を線形補間で求める（縁が崖でも、なだらかでも偏りが小さい）"""
+    端は、内側の点の高さの半分になる位置を線形補間で求める（縁が崖でも、なだらかでも偏りが小さい）。nan の点は飛ばす"""
+    ok = np.isfinite(p)
+    x, p = x[ok], p[ok]
+    if len(p) == 0:
+        return 0.0
     i0 = i1 = int(np.argmax(p))
     if p[i0] <= EDGE:
         return 0.0
@@ -67,10 +93,16 @@ def _width(x, p):
 
 
 def estimate(pu, pv):
-    """プロファイルから R（てっぺん）、楕円の a・b（見えている半幅）、球の式に入れる r"""
-    smooth = np.convolve(pu, np.ones(3) / 3, mode="same")
-    R = float(max(smooth.max(), 0.1))
+    """プロファイルから R（てっぺん）、楕円の a・b（見えている半幅）、球の式に入れる r。nan の点は使わない
+    R・r：短軸17点に円フィット（circle_fit.fit_upper_part）。失敗したら前のやり方（最大値と幅）"""
+    pu, pv = np.asarray(pu, float), np.asarray(pv, float)
     w_b = _width(U, pu)
     a, b = _width(V, pv) / 2, w_b / 2
+    fit = fit_upper_part(U, pu)
+    if fit is not None and R_RANGE[0] <= fit["r"] <= R_RANGE[1]:
+        return fit["R"], fit["r"], a, b
+    ok = np.isfinite(pu)
+    smooth = np.convolve(np.where(ok, pu, 0.0), np.ones(3) / 3, mode="same")
+    R = float(max(smooth.max(), 0.1))
     r = radius_from_profile(w_b, R, R < w_b / 2)          # R < w/2 ⇔ 中心が皮膚より下（埋没50%超）
     return R, r, a, b

@@ -99,7 +99,7 @@ def build_xml(cfg: HandConfig = DEFAULT_HAND, visual_mesh: bool = True) -> str:
         return f"""
     <body name="{side}_base" gravcomp="1">
       {inert.format(rx, (c.mount_y + c.flex1_y) / 2 * MM, rz)}
-      <joint name="{side}_slide" type="slide" axis="{s} 0 0" range="0 {c.slide_max*MM}" limited="true" damping="5"/>
+      <joint name="{side}_slide" type="slide" axis="{s} 0 0" range="{c.slide_min*MM} {c.slide_max*MM}" limited="true" damping="5"/>
       <joint name="{side}_roll" type="hinge" pos="{rx} 0 {rz}" axis="0 {s} 0" range="-90 90" limited="true" damping="0.05"/>
       {g("base")}
       <body name="{side}_link1" gravcomp="1">

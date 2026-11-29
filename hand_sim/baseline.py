@@ -8,7 +8,6 @@
 import math
 from dataclasses import dataclass
 
-import mujoco
 import numpy as np
 
 from .config import DEFAULT_BASELINE, DEFAULT_HAND, BaselineConfig, HandConfig
@@ -105,13 +104,19 @@ def hand_pose(sr: Stance, act=(0.0, 0.0, 0.0, 0.0), center=(0.0, 0.0), yaw=0.0,
     ロール軸の中心線上でゲル断面の点（CAD: x=0, y=ゲル中心, z=ロール軸）を、
     腫瘍の中心 center から指先側へ gel_offset、横へ shift、高さ Z に置く。ハンドは傾けない（向きは z 軸まわりの yaw [度] だけ）。
     center と yaw は「推定した」中心と短軸の向き（位置のずれ・向きの誤差を入れるときに使う。腫瘍は原点・向き0）。
+
+    スライドの下限 slide_min（実機の内側の限界、CAD の位置より5mm外）より式のスライド s が小さいときは、
+    ゲル指を下限に置き、足りない分 lack だけハンドをパッド指側（−x）へずらす。パッド指のスライドも lack だけ減らすので、
+    2本の指の位置は式どおりになる（パッド指も下限に当たるときは、その分だけ外に開いたままになる）。
     """
+    import mujoco      # ここだけ MuJoCo を使う（式だけなら MuJoCo なしで import できるように。実機の統合/ から使う）
     dx_a, dy_a, dz_a, droll = act
+    lack = min(0.0, sr.s - hand.slide_min)
     t = math.radians(yaw)
     Rz = np.array([[math.cos(t), -math.sin(t), 0], [math.sin(t), math.cos(t), 0], [0, 0, 1]])
     p_cad = np.array([0.0, hand.marker_center[1], hand.roll_axis_z])
-    target = np.array([center[0], center[1], sr.Z]) + Rz @ np.array([sr.shift + dy_a, -(sr.gel_offset + dx_a), dz_a])
+    target = np.array([center[0], center[1], sr.Z]) + Rz @ np.array([sr.shift + lack + dy_a, -(sr.gel_offset + dx_a), dz_a])
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, Rz.ravel())
-    clip = lambda v: min(hand.slide_max, max(0.0, v))  # noqa: E731
-    return Pose(target - Rz @ p_cad, quat, clip(sr.s), clip(sr.s_pad), sr.roll + droll)
+    clip = lambda v: min(hand.slide_max, max(hand.slide_min, v))  # noqa: E731
+    return Pose(target - Rz @ p_cad, quat, clip(sr.s - lack), clip(sr.s_pad + lack), sr.roll + droll)

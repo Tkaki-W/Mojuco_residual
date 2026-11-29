@@ -32,7 +32,10 @@ class HandConfig:
     pad_center: tuple = (-18.7, -217.7)
 
     # --- 動き ---
-    slide_max: float = 25.0        # スライドの上限【仮】
+    # スライドの範囲（CAD の位置からの量）。実機は内側の限界でロール軸の間隔が50mm（CAD は40mm）なので、
+    # 片側5mm外が下限。動ける幅はゲル指15.0・パッド指16.0mm（rl/calib_joint.py、2026/11/23）なので、狭いほうに合わせて 5＋15
+    slide_min: float = 5.0
+    slide_max: float = 20.0
     flex1_torque: float = 0.15     # 屈曲1のトルク上限 [N·m]【仮】
     flex1_target: float = 60.0     # 屈曲1の目標角（ここまで閉じようとする。止まるまで閉じるための大きめの値）
     flex1_speed: float = 60.0      # 何もないときの閉じる速さ [deg/s] の目安（関節の粘性で決める）
@@ -77,9 +80,9 @@ class BaselineConfig:
 @dataclass
 class TrainConfig:
     """学習の設定（scripts/train.py・eval.py・plot_progress.py が使う）。PC に合わせてここを書きかえる"""
-    name: str = "run7"             # 結果の保存先 results/<name>
+    name: str = "run8"             # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版）
     total_steps: int = 150_000     # つかむ回数の合計（途中から続けるときも「合計」で数える）
-    fingers: int = 1               # 2＝2本でつまむ（球の式、run6 まで）、1＝1本で押す（press_formula、run7）
+    fingers: int = 2               # 2＝2本でつまむ（球の式、run6 まで）、1＝1本で押す（press_formula、run7）
     # 学習で出す形と割合（合計は1でなくてよい）。sphere＝球、ellipsoid＝楕円体。球は球の式でほぼ成功するので少なめにする
     shapes: dict = field(default_factory=lambda: {"sphere": 0.2, "ellipsoid": 0.8})
     n_envs: int = 22               # 並列の数。1本あたりメモリ約0.3GB。コア数（24）より少し少なめ。増やしても速くならない
