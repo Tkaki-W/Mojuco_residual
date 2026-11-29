@@ -24,6 +24,10 @@ EDGE = 1.0                       # これより高ければ「腫瘍の上」と
 MAX_SLOPE = 60.0                 # これより急な面 [度] は測れない（実機の D405。乱数を入れないときの値）
 R_RANGE = (3.0, 30.0)            # 円フィットの r がこの範囲の外なら失敗とみなし、前のやり方（幅と最大値）に戻す
 
+# 方策の入出力（env.py・実機の 統合/grasp.py で共通）
+N_ACTOR, N_PRIV = len(U) + len(V) + 6, 8      # Actor：プロファイル＋（r, R, s, θ, a, b）、Critic だけ：8個
+ACT_SCALE = np.array([3.0, 3.0, 2.0, 10.0])   # 行動 [-1,1] → 指の長さ方向 ±3、はさむ方向 ±3、高さ ±2 [mm]、ロール ±10°
+
 
 def _ellipsoid_height(e, x, y, max_slope=90.0):
     """中心 (0, 0) の楕円体（短軸＝x・長軸＝y）の、点 (x, y) での高さ（皮膚から、上から見えるところだけ）。
@@ -106,3 +110,9 @@ def estimate(pu, pv):
     R = float(max(smooth.max(), 0.1))
     r = radius_from_profile(w_b, R, R < w_b / 2)          # R < w/2 ⇔ 中心が皮膚より下（埋没50%超）
     return R, r, a, b
+
+
+def actor_obs(pu, pv, R, r, sr, a, b):
+    """Actor の観測（N_ACTOR 個）。すべて10で割る。測れなかった点（nan）は 0（実機でも同じ）"""
+    x = np.concatenate([pu, pv, [r, R, sr.s, sr.theta, a, b]]) / 10.0
+    return np.nan_to_num(x).astype(np.float32)

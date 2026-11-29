@@ -11,10 +11,8 @@ import numpy as np
 
 from .baseline import hand_pose, press_formula, radius_from_profile, sphere_formula
 from .grasp import GraspSim, Tumor
-from .observation import MAX_SLOPE, U, V, estimate, profile
+from .observation import ACT_SCALE, MAX_SLOPE, N_ACTOR, N_PRIV, actor_obs, estimate, profile
 
-N_ACTOR, N_PRIV = len(U) + len(V) + 6, 8   # プロファイル＋（r, R, s, θ, a, b）
-ACT_SCALE = np.array([3.0, 3.0, 2.0, 10.0])
 F_MIN = 0.5            # これより弱い押し方は「かすっただけ」[N]
 
 
@@ -75,9 +73,9 @@ class GraspEnv(gym.Env):
         R, r, a, b = estimate(pu, pv)                 # 測れなかった点（nan）は飛ばして計算
         # 測れなかった点は、方策には 0 で入れる（下の nan_to_num。実機でも同じ）
         self.sr = (sphere_formula if self.fingers == 2 else press_formula)(R, r)
-        actor = np.concatenate([pu, pv, [r, R, self.sr.s, self.sr.theta, a, b]]) / 10.0
+        actor = actor_obs(pu, pv, R, r, self.sr, a, b)
         priv = np.array([t.a, t.b, t.c, t.center_z, *(calib * 10), yaw_err, mu * 10]) / 10.0
-        self.obs = np.nan_to_num(np.concatenate([actor, priv])).astype(np.float32)
+        self.obs = np.concatenate([actor, priv]).astype(np.float32)
         return self.obs, {}
 
     def step(self, action):
