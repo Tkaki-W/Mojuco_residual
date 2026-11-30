@@ -24,7 +24,7 @@ class HandConfig:
     gel_x: tuple = (13.3, 29.3)    # ゲル窓の面の範囲（断面方向16）
     gel_y: tuple = (-226.7, -208.7)  # 同（長さ方向18）
     marker_center: tuple = (21.3, -217.7)  # ガラス窓10×10の中心＝タイルの中心＝ゲル中心
-    gel_t: float = 2.0             # ゲルの厚み（窓の面からの出っ張り）。固定
+    gel_t: float = 7.0             # ゲルの厚み（窓の面からの出っ張り）。固定。run10 までは 2.0、run11 から 7.0
     tile: float = 1.5              # タイル1枚の大きさ（マーカーの間隔）
 
     # --- パッド（パッド指） ---
@@ -80,8 +80,8 @@ class BaselineConfig:
 @dataclass
 class TrainConfig:
     """学習の設定（scripts/train.py・eval.py・plot_progress.py が使う）。PC に合わせてここを書きかえる"""
-    name: str = "run9"             # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版、run9＝補正の範囲を広げた版）
-    total_steps: int = 150_000     # つかむ回数の合計（途中から続けるときも「合計」で数える）
+    name: str = "run11"            # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版、run9・run10＝補正の範囲を広げた版、run11＝ゲルの厚み7mm）
+    total_steps: int = 150_000    # つかむ回数の合計（途中から続けるときも「合計」で数える）
     fingers: int = 2               # 2＝2本でつまむ（球の式、run6 まで）、1＝1本で押す（press_formula、run7）
     # 学習で出す形と割合（合計は1でなくてよい）。sphere＝球、ellipsoid＝楕円体。球は球の式でほぼ成功するので少なめにする
     shapes: dict = field(default_factory=lambda: {"sphere": 0.2, "ellipsoid": 0.8})
