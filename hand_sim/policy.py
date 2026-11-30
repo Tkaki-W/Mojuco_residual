@@ -6,7 +6,7 @@ import torch as th
 from stable_baselines3.common.policies import ActorCriticPolicy
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor, FlattenExtractor
 
-from .env import N_ACTOR
+from .observation import N_ACTOR
 
 
 class ActorView(BaseFeaturesExtractor):

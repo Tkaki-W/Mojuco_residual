@@ -97,26 +97,46 @@ class Pose:
     roll: float        # 度（左右対称）
 
 
-def hand_pose(sr: Stance, act=(0.0, 0.0, 0.0, 0.0), center=(0.0, 0.0), yaw=0.0,
-              hand: HandConfig = DEFAULT_HAND) -> Pose:
-    """式の構え sr ＋補正 act=(dx: 指先側+, dy: ゲル指側+, dz: 上+, droll: 度)。
+@dataclass
+class Placement:
+    """構え＋補正を「ハンドをどこに置くか」の数値にしたもの（MuJoCo なし。実機の 統合/grasp.py も使う）。
+    基準点＝ハンドの中心線（CAD x＝0）上の、ゲル中心の長さ位置・ロール軸の高さの点（CAD: x=0, y=ゲル中心, z=ロール軸）"""
+    lateral: float     # 基準点を腫瘍の中心から ゲル指側（パッド指 → ゲル指の向き）へ置く量 [mm]
+    forward: float     # 同じく 指先側へ置く量 [mm]
+    height: float      # ロール軸の高さ（皮膚から）[mm]
+    slide: float       # ゲル指のスライド [mm]（CAD の位置から外向き）
+    slide_pad: float   # パッド指のスライド [mm]
+    roll: float        # ロール [度]（左右対称。0 でゲルが真下）
 
-    ロール軸の中心線上でゲル断面の点（CAD: x=0, y=ゲル中心, z=ロール軸）を、
-    腫瘍の中心 center から指先側へ gel_offset、横へ shift、高さ Z に置く。ハンドは傾けない（向きは z 軸まわりの yaw [度] だけ）。
-    center と yaw は「推定した」中心と短軸の向き（位置のずれ・向きの誤差を入れるときに使う。腫瘍は原点・向き0）。
+
+def placement(sr: Stance, act=(0.0, 0.0, 0.0, 0.0), hand: HandConfig = DEFAULT_HAND) -> Placement:
+    """式の構え sr ＋補正 act=(dx: 指先側+, dy: ゲル指側+, dz: 上+, droll: 度) → ハンドの置き方。
 
     スライドの下限 slide_min（実機の内側の限界、CAD の位置より5mm外）より式のスライド s が小さいときは、
-    ゲル指を下限に置き、足りない分 lack だけハンドをパッド指側（−x）へずらす。パッド指のスライドも lack だけ減らすので、
+    ゲル指を下限に置き、足りない分 lack だけハンドをパッド指側へずらす。パッド指のスライドも lack だけ減らすので、
     2本の指の位置は式どおりになる（パッド指も下限に当たるときは、その分だけ外に開いたままになる）。
     """
-    import mujoco      # ここだけ MuJoCo を使う（式だけなら MuJoCo なしで import できるように。実機の統合/ から使う）
     dx_a, dy_a, dz_a, droll = act
     lack = min(0.0, sr.s - hand.slide_min)
+    clip = lambda v: min(hand.slide_max, max(hand.slide_min, v))  # noqa: E731
+    return Placement(lateral=sr.shift + lack + dy_a, forward=sr.gel_offset + dx_a, height=sr.Z + dz_a,
+                     slide=clip(sr.s - lack), slide_pad=clip(sr.s_pad + lack), roll=sr.roll + droll)
+
+
+def hand_pose(sr: Stance, act=(0.0, 0.0, 0.0, 0.0), center=(0.0, 0.0), yaw=0.0,
+              hand: HandConfig = DEFAULT_HAND) -> Pose:
+    """式の構え sr ＋補正 act をシミュレーションのハンドの姿勢にする（置き方は placement）。
+
+    基準点（CAD: x=0, y=ゲル中心, z=ロール軸）を、腫瘍の中心 center から指先側へ forward、横へ lateral、高さ height に置く。
+    ハンドは傾けない（向きは z 軸まわりの yaw [度] だけ）。
+    center と yaw は「推定した」中心と短軸の向き（位置のずれ・向きの誤差を入れるときに使う。腫瘍は原点・向き0）。
+    """
+    import mujoco      # ここだけ MuJoCo を使う（式だけなら MuJoCo なしで import できるように。実機の 統合/ から使う）
+    p = placement(sr, act, hand)
     t = math.radians(yaw)
     Rz = np.array([[math.cos(t), -math.sin(t), 0], [math.sin(t), math.cos(t), 0], [0, 0, 1]])
     p_cad = np.array([0.0, hand.marker_center[1], hand.roll_axis_z])
-    target = np.array([center[0], center[1], sr.Z]) + Rz @ np.array([sr.shift + lack + dy_a, -(sr.gel_offset + dx_a), dz_a])
+    target = np.array([center[0], center[1], 0.0]) + Rz @ np.array([p.lateral, -p.forward, p.height])
     quat = np.zeros(4)
     mujoco.mju_mat2Quat(quat, Rz.ravel())
-    clip = lambda v: min(hand.slide_max, max(hand.slide_min, v))  # noqa: E731
-    return Pose(target - Rz @ p_cad, quat, clip(sr.s - lack), clip(sr.s_pad + lack), sr.roll + droll)
+    return Pose(target - Rz @ p_cad, quat, p.slide, p.slide_pad, p.roll)
