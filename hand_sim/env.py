@@ -14,7 +14,10 @@ from .grasp import GraspSim, Tumor
 from .observation import MAX_SLOPE, U, V, estimate, profile
 
 N_ACTOR, N_PRIV = len(U) + len(V) + 6, 8   # プロファイル＋（r, R, s, θ, a, b）
-ACT_SCALE = np.array([3.0, 3.0, 2.0, 10.0])
+# 補正の範囲（長さ方向・はさむ方向・高さ [mm]、ロール [度]）。run9 から。
+# run8 までは (3, 3, 2, 10)：細長い楕円体（a/b 2.0〜2.5）の失敗はすべて位置の3つが上限に張り付いていたので広げた。
+# run8 以前の方策を評価するときは元の値に戻す
+ACT_SCALE = np.array([5.0, 5.0, 3.0, 10.0])
 F_MIN = 0.5            # これより弱い押し方は「かすっただけ」[N]
 
 

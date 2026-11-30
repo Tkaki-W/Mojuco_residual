@@ -80,7 +80,7 @@ class BaselineConfig:
 @dataclass
 class TrainConfig:
     """学習の設定（scripts/train.py・eval.py・plot_progress.py が使う）。PC に合わせてここを書きかえる"""
-    name: str = "run8"             # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版）
+    name: str = "run9"             # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版、run9＝補正の範囲を広げた版）
     total_steps: int = 150_000     # つかむ回数の合計（途中から続けるときも「合計」で数える）
     fingers: int = 2               # 2＝2本でつまむ（球の式、run6 まで）、1＝1本で押す（press_formula、run7）
     # 学習で出す形と割合（合計は1でなくてよい）。sphere＝球、ellipsoid＝楕円体。球は球の式でほぼ成功するので少なめにする
