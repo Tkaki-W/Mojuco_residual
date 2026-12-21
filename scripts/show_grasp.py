@@ -25,10 +25,8 @@ ASPECT = 1.5            # 長径／短径（楕円体）。学習の範囲は 1.
 HEIGHT = 0.85           # 縦の半径／短軸の半径（楕円体）。学習の範囲は 0.7〜1.0
 
 # --- 構え ---
-FINGERS = 2             # 2＝2本でつまむ（球の式）、1＝1本で押す（press_formula）
-POLICY = "results/run6/final.zip"           # 学習した方策の補正で構えるなら "results/run6/final.zip" など。None なら式だけ
-                        # （方策は FINGERS と同じ設定で学習したものを使う。run6 まで＝2本、run7＝1本）
-ACT = (0.0, 0.0, 0.0, 0.0)  # 手で足す補正：指先側 [mm]、ゲル指側 [mm]、上 [mm]、ロール [度]（方策の補正にさらに足す）
+POLICY = None           # 学習した方策の補正で構えるなら "results/run12/final.zip" など（ロールが左右別の run12 以降）。None なら式だけ
+ACT = (0.0, 0.0, 0.0, 0.0, 0.0)  # 手で足す補正：指先側 [mm]、ゲル指側 [mm]、上 [mm]、ゲル指のロール・パッド指のロール [度]
 RANDOMIZE = False       # True：位置のずれ・向きの誤差・深度ノイズ・摩擦を、学習と同じように乱数で入れる
 SEED = 0                # 乱数の種（RANDOMIZE に使う）
 
@@ -73,10 +71,10 @@ def make_tumor():
 def report(t, sr, p, res, act):
     c = res.contact
     print(f"腫瘍: {SHAPE}, 短軸の直径 {2*t.b:.1f}, 長軸の直径 {2*t.a:.1f}, 縦の半径 {t.c:.1f}, てっぺん R={t.top:.2f}")
-    ok = "2本でつまめる" if FINGERS == 2 else "1本で押せる"
-    print(f"式: r={sr.r:.2f}, s={sr.s:.2f}, θ予測={sr.theta:.2f}°, h_c={sr.h_c:.2f}, ゲルの一番下={sr.gel_low:.2f}, {ok}={sr.ok}")
-    print(f"補正: 指先側 {act[0]:+.2f}, ゲル指側 {act[1]:+.2f}, 上 {act[2]:+.2f} mm, ロール {act[3]:+.2f}°")
-    print(f"構え: ロール {p.roll:.1f}°, スライド ゲル指 {p.slide:.2f} / パッド指 {p.slide_pad:.2f}")
+    print(f"式: r={sr.r:.2f}, ロール ゲル指 {sr.roll:.0f}° / パッド指 {sr.roll_pad:.0f}°, s={sr.s:.2f}, θ予測={sr.theta:.2f}°, "
+          f"h_c={sr.h_c:.2f}, ゲルの一番下={sr.gel_low:.2f}, 構えられる={sr.ok}")
+    print(f"補正: 指先側 {act[0]:+.2f}, ゲル指側 {act[1]:+.2f}, 上 {act[2]:+.2f} mm, ロール ゲル指 {act[3]:+.2f}° / パッド指 {act[4]:+.2f}°")
+    print(f"構え: ロール ゲル指 {p.roll:.1f}° / パッド指 {p.roll_pad:.1f}°, スライド ゲル指 {p.slide:.2f} / パッド指 {p.slide_pad:.2f}")
     print(f"結果: 屈曲1 ゲル指 {res.flex1_gel:.2f}° / パッド指 {res.flex1_pad:.2f}°（止まった={res.settled}）")
     print(f"      ゲルの力 {c.gel_force:.2f} N, めり込み {c.max_pen:.2f} mm, 当たったタイル {c.n_tiles}/9")
     print(f"      圧力中心 (断面方向 {c.cop[0]:+.2f}, 長さ方向 {c.cop[1]:+.2f}) mm → ゲル中心から {c.cop_dist:.2f} mm")
@@ -89,7 +87,7 @@ def main():
     kind, t = make_tumor()
     # 学習・評価と同じ GraspEnv で、高さプロファイル → R・r の推定 → 式、の順に構えを出す
     # （本当の形を式に入れた結果は scripts/m2_table.py）
-    env = GraspEnv(randomize=RANDOMIZE, visual_mesh=True, fingers=FINGERS)
+    env = GraspEnv(randomize=RANDOMIZE, visual_mesh=True)
     obs, _ = env.reset(seed=SEED, options={"tumor": (kind, t)})
     act = np.array(ACT, float)
     if POLICY:

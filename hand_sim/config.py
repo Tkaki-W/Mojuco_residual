@@ -31,6 +31,14 @@ class HandConfig:
     pad_face_z: float = -34.26     # パッド面（ロール軸の15.26下）
     pad_center: tuple = (-18.7, -217.7)
 
+    # --- 指先の断面の外形（CAD の x, z。assets/hulls の指先部分 y −240〜−195 を断面に投影した凸包）---
+    # 式の中で、指どうしのすき間・皮膚や腫瘍とのすき間を見るのに使う（ゲルは gel_x と gel_t の箱で別に見る）
+    gel_outline: tuple = ((5.8, -18.7), (13.3, -29.2), (29.3, -29.2), (31.8, -25.7),
+                          (36.8, -18.7), (36.8, -5.2), (5.8, -5.2))          # センサの枠＋指の本体
+    pad_outline: tuple = ((-29.2, -25.3), (-25.5, -33.1), (-23.7, -34.3), (-13.7, -34.3),
+                          (-11.9, -33.1), (-8.2, -25.3), (-8.2, -16.0), (-29.2, -16.0))
+    frame_tip: float = 15.5        # ゲル中心から、センサの枠の指先側の端までの長さ方向の距離
+
     # --- 動き ---
     # スライドの範囲（CAD の位置からの量）。実機は内側の限界でロール軸の間隔が50mm（CAD は40mm）なので、
     # 片側5mm外が下限。動ける幅はゲル指15.0・パッド指16.0mm（rl/calib_joint.py、2026/11/23）なので、狭いほうに合わせて 5＋15
@@ -45,6 +53,10 @@ class HandConfig:
     # --- 接触（めり込み 0.5〜1mm を目標に調整） ---
     contact_solref: tuple = (-300.0, -8.0)    # 負＝(剛性 N/m, 減衰)。φ20・25%で約0.7mm めり込む
     contact_solimp: tuple = (0.95, 0.99, 0.001, 0.5, 2.0)
+    # 皮膚だけ柔らかくする（皮膚ゲルはアスカーC7。ゲル・パッドを少し押し込めるように）。皮膚との接触はこの値を使う（solmix を大きく）
+    # 値は仮（実機の皮膚ゲルを押して合わせる）。−60 でゲルの縁を約1.3mm 押し込むと約0.4N
+    skin_solref: tuple = (-60.0, -4.0)
+    skin_solimp: tuple = (0.95, 0.99, 0.001, 0.5, 2.0)
     friction: float = 0.8
 
     # --- シミュレーション ---
@@ -64,25 +76,29 @@ class HandConfig:
 @dataclass
 class BaselineConfig:
     Z: float = 29.0          # ロール軸の高さ（皮膚から、ゲル直上の断面で）。scripts/z_sweep.py で選んだ
-    roll: float = 45.0
-    # パッド指はゲル指より pad_extra_slide [mm] 外に開いてから閉じる（パッド指の当たり方は問わず、ゲル指との干渉を避けるためだけの値）。
-    # 根拠：scripts/pad_margin.py（Z=29、2本でつまむ29形状）で、+2〜+8 なら全部成功。+1.5 以下は干渉、+10 はパッド指が届かない形が出る。
-    # その真ん中寄りの値として 4。
-    pad_extra_slide: float = 4.0
-    min_r: float = 10.0          # 2本でつまむ判定：r の下限（指の本体の内側への張り出し）
-    min_gel_low: float = 0.2     # 2本でつまむ判定：ゲルの一番下の高さ（皮膚とのすき間の予測）の下限 [mm]。φ20・50% が入る値
-    # 1本で押す（press_formula）：伸ばしたゲル面を腫瘍のてっぺんの何mm上に置くか。指は約5°曲げて当たる。
-    # 小さいほどゲルの縁と皮膚の余裕が増えるが、ハンドが下がって手のひら（ゲルから約185mm 根元側）が皮膚に近づく
-    # （手のひらと皮膚のすき間＝Z−23。φ15・75% で Z≈25）
-    press_gap: float = 9.0
+    # ロール角はゲル指・パッド指で別々に、腫瘍ごとに式の中で選ぶ（baseline.sphere_formula）。
+    # 候補の範囲と、選ぶときの基準の角度（浅い腫瘍はこの角度のまま。今までの45°）
+    roll_ref: float = 45.0
+    roll_gel_range: tuple = (20.0, 60.0)
+    roll_pad_range: tuple = (20.0, 70.0)
+    roll_step: float = 1.0
+    # パッド指はゲル指と干渉しないように、式の位置より pad_extra_slide [mm] 外に開いてから閉じる（ロール45°固定のときの値は4）。
+    # ロールを左右別に選ぶようになってからは、指どうしのすき間を式の中で見るので 0
+    pad_extra_slide: float = 0.0
+    min_gel_low: float = 0.2     # ゲルの一番下の高さ（皮膚とのすき間の予測）。これ以上なら皮膚に当てない構え
+    max_indent: float = 0.5      # ゲルをこれより深く皮膚に押し込まない [mm]。深いと皮膚からの力が20%を超える（φ20・75% で1.2mm押すと61%）
+    max_indent_pad: float = 5.0  # パッド指は皮膚に触れてよいので、深めまで許す [mm]
+    min_finger_gap: float = 3.0  # ゲル指とパッド指の断面のすき間の下限 [mm]。断面だけで見ているので、2 だと φ15 で指先どうしが当たる
+    min_frame_clear: float = 0.5 # センサの枠・指の本体と皮膚・腫瘍のすき間の下限 [mm]
+    max_theta_gel: float = 40.0  # ゲル指の屈曲1の止まる角度の上限 [度]
+    max_theta_pad: float = 60.0
 
 
 @dataclass
 class TrainConfig:
     """学習の設定（scripts/train.py・eval.py・plot_progress.py が使う）。PC に合わせてここを書きかえる"""
-    name: str = "run11"            # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版、run9・run10＝補正の範囲を広げた版、run11＝ゲルの厚み7mm）
+    name: str = "run12"            # 結果の保存先 results/<name>（run8＝観測を実機 D405 に合わせた版、run9・run10＝補正の範囲を広げた版、run11＝ゲルの厚み7mm、run12＝2本だけ・ロール左右別）
     total_steps: int = 150_000    # つかむ回数の合計（途中から続けるときも「合計」で数える）
-    fingers: int = 2               # 2＝2本でつまむ（球の式、run6 まで）、1＝1本で押す（press_formula、run7）
     # 学習で出す形と割合（合計は1でなくてよい）。sphere＝球、ellipsoid＝楕円体。球は球の式でほぼ成功するので少なめにする
     shapes: dict = field(default_factory=lambda: {"sphere": 0.2, "ellipsoid": 0.8})
     n_envs: int = 22               # 並列の数。1本あたりメモリ約0.3GB。コア数（24）より少し少なめ。増やしても速くならない

@@ -41,7 +41,8 @@ def main():
         rows.append({
             "ファントム": f"φ{d}・{round(e * 100)}%", "R": sr.R, "r": sr.r, "h_c": sr.h_c,
             "s": sr.s, "s_pad": sr.s_pad, "θ予測": sr.theta, "θ実際": res.flex1_gel,
-            "ゲルの一番下(予測)": sr.gel_low, "判定": "2本" if sr.ok else "1本",
+            "ロール ゲル指": sr.roll, "ロール パッド指": sr.roll_pad,
+            "ゲルの一番下(予測)": sr.gel_low, "判定": "構えられる" if sr.ok else "構えられない",
             "圧力中心_断面": c.cop[0], "圧力中心_長さ": c.cop[1], "ずれ": c.cop_dist,
             "タイル": c.n_tiles, "ゲルの力[N]": c.gel_force, "めり込み": c.max_pen,
             "皮膚の力の割合": c.gel_skin_ratio, "失敗の接触": " ".join(f"{a}×{b}" for a, b in c.forbidden) or "なし",
@@ -57,15 +58,15 @@ def main():
         w.writerows(rows)
 
     fmt = lambda v: f"{v:.2f}" if isinstance(v, float) else ("○" if v is True else "×" if v is False else str(v))  # noqa: E731
-    md = [f"Z＝{DEFAULT_BASELINE.Z}、ロール{DEFAULT_BASELINE.roll}°、補正なし（球の式だけ）。長さの単位 mm、角度は度\n",
+    md = [f"Z＝{DEFAULT_BASELINE.Z}、ロールは腫瘍ごとに式で選ぶ、補正なし（球の式だけ）。長さの単位 mm、角度は度\n",
           "| " + " | ".join(keys) + " |", "|" + "---|" * len(keys)]
     md += ["| " + " | ".join(fmt(r[k]) for k in keys) + " |" for r in rows]
-    n2 = [r for r in rows if r["判定"] == "2本"]
-    md.append(f"\n2本でつまむ {len(n2)} 種類のうち成功 {sum(r['成功'] for r in n2)}")
+    n2 = [r for r in rows if r["判定"] == "構えられる"]
+    md.append(f"\n式で構えられる {len(n2)} 種類のうち成功 {sum(r['成功'] for r in n2)}")
     (OUT / "m2_table.md").write_text("\n".join(md), encoding="utf-8")
     print("\n".join(md))
 
-    # 図：2本でつまむ形を指先側から見た様子（閉じ終わり）
+    # 図：式で構えられる形を指先側から見た様子（閉じ終わり）
     fig, axes = plt.subplots(1, len(shots), figsize=(4 * len(shots), 3.4))
     with mujoco.Renderer(sim.m, 480, 640) as r:
         for ax, (name, t, res) in zip(np.atleast_1d(axes), shots):

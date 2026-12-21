@@ -55,7 +55,7 @@ def main():
     out = ROOT / "results" / C.name
     tb = str(ROOT / "results" / "tb")
     env = make_vec_env(GraspEnv, n_envs=C.n_envs, vec_env_cls=SubprocVecEnv, seed=C.seed,
-                       env_kwargs=dict(shapes=C.shapes, fingers=C.fingers))
+                       env_kwargs=dict(shapes=C.shapes))
     if a.resume:
         model = PPO.load(a.resume, env=env, device="cpu", tensorboard_log=tb)
     else:

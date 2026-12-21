@@ -25,10 +25,11 @@ MAX_SLOPE = 60.0                 # これより急な面 [度] は測れない�
 R_RANGE = (3.0, 30.0)            # 円フィットの r がこの範囲の外なら失敗とみなし、前のやり方（幅と最大値）に戻す
 
 # 方策の入出力（env.py・実機の 統合/grasp.py で共通）
-N_ACTOR, N_PRIV = len(U) + len(V) + 6, 8      # Actor：プロファイル＋（r, R, s, θ, a, b）、Critic だけ：8個
-# 行動 [-1,1] → 指の長さ方向・はさむ方向・高さ [mm]、ロール [度]。ほかの run の方策を使うときは、その run の値に戻す
-#   run8 まで (3, 3, 2, 10)、run9 (5, 5, 3, 10)、run10・run11 (8, 6, 3, 10)（細長い楕円体で補正が上限に張り付いていたため広げた）
-ACT_SCALE = np.array([8.0, 6.0, 3.0, 10.0])
+N_ACTOR, N_PRIV = len(U) + len(V) + 8, 8      # Actor：プロファイル＋（r, R, s, θ, a, b, ゲル指・パッド指のロール）、Critic だけ：8個
+# 行動 [-1,1] → 指の長さ方向・はさむ方向・高さ [mm]、ゲル指のロール・パッド指のロール [度]
+#   run8 まで (3, 3, 2, 10)、run9 (5, 5, 3, 10)、run10・run11 (8, 6, 3, 10)（ロールは左右対称の1つ）。
+#   run12 から ロールを左右別にして5つ。run11 までの方策はこの環境では使えない
+ACT_SCALE = np.array([8.0, 6.0, 3.0, 10.0, 10.0])
 
 
 def _ellipsoid_height(e, x, y, max_slope=90.0):
@@ -116,5 +117,5 @@ def estimate(pu, pv):
 
 def actor_obs(pu, pv, R, r, sr, a, b):
     """Actor の観測（N_ACTOR 個）。すべて10で割る。測れなかった点（nan）は 0（実機でも同じ）"""
-    x = np.concatenate([pu, pv, [r, R, sr.s, sr.theta, a, b]]) / 10.0
+    x = np.concatenate([pu, pv, [r, R, sr.s, sr.theta, a, b, sr.roll, sr.roll_pad]]) / 10.0
     return np.nan_to_num(x).astype(np.float32)

@@ -91,7 +91,7 @@ class GraspSim:
         d.mocap_pos[0] = p.pos * MM
         d.mocap_quat[0] = p.quat
         vals = {"gel_slide": p.slide * MM, "pad_slide": p.slide_pad * MM,
-                "gel_roll": math.radians(p.roll), "pad_roll": math.radians(p.roll)}
+                "gel_roll": math.radians(p.roll), "pad_roll": math.radians(p.roll_pad)}
         for n, v in vals.items():
             m.eq_data[self.eq[n], 0] = v
             d.qpos[m.jnt_qposadr[self.jid[n]]] = v

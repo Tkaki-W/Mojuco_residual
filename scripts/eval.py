@@ -2,7 +2,7 @@
 形（球・楕円体）ごとに、同じ n_eval 個の腫瘍（seed 10000〜）で評価する。
 
   python scripts/eval.py               # config.py の TrainConfig.name の run（results/<name>/eval.png）
-  python scripts/eval.py --name run6 --fingers 2   # ほかの run（2本／1本は TrainConfig.fingers と同じにする）
+  python scripts/eval.py --name run12  # ほかの run（ロールが左右別になった run12 以降）
   python scripts/eval.py --video 3     # 方策と球の式だけの動画を3つずつ保存
 """
 import argparse
@@ -23,13 +23,14 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 from hand_sim.config import TRAIN as C  # noqa: E402
 from hand_sim.env import GraspEnv  # noqa: E402
+from hand_sim.observation import ACT_SCALE  # noqa: E402
 
 KINDS = {"sphere": "球", "ellipsoid": "楕円体"}
 
 
 def act(model, obs):
     if model is None:
-        return np.zeros(4, np.float32)      # 球の式だけ
+        return np.zeros(len(ACT_SCALE), np.float32)      # 球の式だけ
     return model.predict(obs, deterministic=True)[0]
 
 
@@ -50,11 +51,11 @@ def evaluate(model, env, n=C.n_eval):
     return out
 
 
-def save_video(model, path, seed=0, fingers=C.fingers, slow=0.15):
+def save_video(model, path, seed=0, slow=0.15):
     """1回分を動画にする（指先側から斜めに見る）"""
     from show_grasp import apply, camera, scene_option
     import imageio.v2 as imageio
-    env = GraspEnv(visual_mesh=True, fingers=fingers)
+    env = GraspEnv(visual_mesh=True)
     obs, _ = env.reset(seed=seed)
     env.step(act(model, obs))
     res, sim = env.result, env.sim
@@ -76,11 +77,10 @@ def main():
     from stable_baselines3 import PPO
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", default=C.name, help="評価する run（results/<name>）")
-    ap.add_argument("--fingers", type=int, default=C.fingers, help="2＝2本でつまむ、1＝1本で押す")
     ap.add_argument("--video", type=int, default=0)
     a = ap.parse_args()
     out = ROOT / "results" / a.name
-    env = GraspEnv(fingers=a.fingers)
+    env = GraspEnv()
 
     base = evaluate(None, env)
     print("球の式だけ:", {k: round(v, 3) for k, v in base.items()})
@@ -114,8 +114,8 @@ def main():
 
     model = PPO.load(out / "final", device="cpu")
     for i in range(a.video):
-        save_video(None, out / "videos" / f"compare_{i}_baseline.mp4", seed=20_000 + i, fingers=a.fingers)
-        save_video(model, out / "videos" / f"compare_{i}_policy.mp4", seed=20_000 + i, fingers=a.fingers)
+        save_video(None, out / "videos" / f"compare_{i}_baseline.mp4", seed=20_000 + i)
+        save_video(model, out / "videos" / f"compare_{i}_policy.mp4", seed=20_000 + i)
 
 
 if __name__ == "__main__":

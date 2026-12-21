@@ -7,7 +7,7 @@
    │     └ gel_link2 ← gel_flex2（屈曲2、0°で固定）… センサの枠・ゲル（タイル9枚＋ゲル外周）
    └ pad_base / pad_link1 / pad_link2（左右反対）
 
-衝突のビット：皮膚・腫瘍 conaffinity=1／ゲル指 contype=1, conaffinity=4／パッド指 contype=5／手のひら contype=1
+衝突のビット：腫瘍 conaffinity=1（皮膚は conaffinity=8 で、指とは pair で当てる）／ゲル指 contype=1, conaffinity=4／パッド指 contype=5／手のひら contype=1
   → 指と皮膚・腫瘍、ゲル指とパッド指はぶつかる。手のひらと指、同じ指の部品どうしはぶつからない
 
 部品の名前（接触の判定に使う）
@@ -116,6 +116,13 @@ def build_xml(cfg: HandConfig = DEFAULT_HAND, visual_mesh: bool = True) -> str:
       </body>
     </body>"""
 
+    # 皮膚と指の接触は pair で決める（皮膚だけ柔らかくするため。皮膚は conaffinity=8 で、ふつうの衝突では指と当たらない）。
+    # 摩擦は env.py で geom_friction と一緒に pair_friction も書きかえる
+    import re
+    finger_geoms = [n for k, gs in link_geoms.items() if k.startswith(("gel_", "pad_"))
+                    for g in gs if 'class="visual"' not in g for n in re.findall(r'name="([^"]+)"', g)]
+    skin_pairs = [f'<pair geom1="skin" geom2="{n}" condim="3" solref="{_v(*c.skin_solref)}" solimp="{_v(*c.skin_solimp)}" '
+                  f'friction="{c.friction} {c.friction} 0.005 0.0001 0.0001"/>' for n in finger_geoms]
     xml = f"""
 <mujoco model="tumor_grasp">
   <compiler angle="degree" autolimits="true"/>
@@ -142,7 +149,7 @@ def build_xml(cfg: HandConfig = DEFAULT_HAND, visual_mesh: bool = True) -> str:
   <worldbody>
     <light pos="0 0 0.5" dir="0 0 -1" directional="true"/>
     <light pos="0.2 0.2 0.3" dir="-1 -1 -1.5"/>
-    <geom name="skin" type="plane" size="0.15 0.15 0.01" material="skin" contype="0" conaffinity="1"/>
+    <geom name="skin" type="plane" size="0.15 0.15 0.01" material="skin" contype="0" conaffinity="8"/>
     <geom name="tumor" type="ellipsoid" size="0.01 0.01 0.01" pos="0 0 0.005" rgba="0.8 0.25 0.3 1"
           contype="0" conaffinity="1"/>
     <body name="hand" mocap="true" pos="0 0.2 0.05">
@@ -159,6 +166,9 @@ def build_xml(cfg: HandConfig = DEFAULT_HAND, visual_mesh: bool = True) -> str:
     <joint name="eq_gel_flex2" joint1="gel_flex2" polycoef="0 0 0 0 0" solref="0.002 1"/>
     <joint name="eq_pad_flex2" joint1="pad_flex2" polycoef="0 0 0 0 0" solref="0.002 1"/>
   </equality>
+  <contact>
+    {chr(10).join(skin_pairs)}
+  </contact>
   <actuator>
     <position name="gel_flex1" joint="gel_flex1" kp="5" forcerange="-{c.flex1_torque} {c.flex1_torque}"/>
     <position name="pad_flex1" joint="pad_flex1" kp="5" forcerange="-{c.flex1_torque} {c.flex1_torque}"/>
