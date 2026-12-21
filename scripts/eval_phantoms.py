@@ -7,7 +7,7 @@
 出力：results/<name>/phantoms.csv（腫瘍ごとのまとめ）・phantoms_trials.csv（1回ごとの記録）・phantoms.md・phantoms.png
       csv は Excel でそのまま開ける（UTF-8 BOM つき）
 各形を n 回（位置のずれ・向きの誤差・深度ノイズ・摩擦は学習と同じ乱数、seed 30000〜）で構えて閉じる。
-成功の判定は学習と同じ（圧力中心がゲル中心から1mm 以内、禁止の接触なし）。
+成功の判定は学習と同じ（圧力中心がゲル中心から1mm 以内、禁止の接触なし、パッド指が腫瘍に触れている）。
 """
 import argparse
 import csv
@@ -56,6 +56,7 @@ def run(env, model, t, n, log=None, tag=""):
         if log is not None:
             log.append({**tag, "回": i, "成功": int(info["success"]), "ずれ[mm]": round(float(info["cop_dist"]), 3),
                         "禁止の接触": int(info["forbidden"]), "空振り": int(info["miss"]),
+                        "パッド指が届かない": int(info["pad_miss"]),
                         "ロール ゲル指[度]": env.sr.roll, "ロール パッド指[度]": env.sr.roll_pad})
     r = np.array(res, float)
     return r[:, 0].mean(), float(np.median(r[:, 1]))

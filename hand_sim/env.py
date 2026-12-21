@@ -81,11 +81,13 @@ class GraspEnv(gym.Env):
         c = res.contact
         miss = not c.gel_force > 0          # ゲルが腫瘍から力を受けていない＝空振り
         weak = c.gel_force < F_MIN
-        success = bool(not miss and not weak and c.cop_dist < 1.0 and not c.forbidden)
+        pad_miss = not c.pad_force > 0        # パッド指が腫瘍に触れていない（2本でつまめていない）
+        success = bool(not miss and not weak and not pad_miss and c.cop_dist < 1.0 and not c.forbidden)
         if miss:
             reward = -2.0
         else:
-            reward = -min(c.cop_dist, 5.0) / 2 - 1.0 * bool(c.forbidden) - 0.5 * weak + 1.0 * success
+            reward = (-min(c.cop_dist, 5.0) / 2 - 1.0 * bool(c.forbidden) - 0.5 * weak - 0.5 * pad_miss
+                      + 1.0 * success)
         info = {"success": success, "cop_dist": float(c.cop_dist) if not miss else 10.0,
-                "forbidden": bool(c.forbidden), "miss": miss, "kind": self.shape_kind}
+                "forbidden": bool(c.forbidden), "miss": miss, "pad_miss": pad_miss, "kind": self.shape_kind}
         return self.obs, float(reward), True, False, info
