@@ -15,7 +15,7 @@ Of the two fingers that pinch the tumor, one carries a vision-based tactile sens
 ## Results
 These are simulation results, evaluated on the 8 tumor shapes used for the evaluation on the real robot.
 
-<img src="docs/phantoms_en.png" width="860" alt="Success rates of the formula alone and with the policy on the test phantoms">
+<img src="docs/success_rate_en.png" width="860" alt="Success rates of the formula alone and with the policy on the test phantoms">
 
 "Formula only" is the sphere formula without the correction. Because it assumes a sphere, it works for most round tumors but fails on elongated ones. It also often fails on a deeply buried one. With the policy, the success rate is 96% or higher on every test phantom.
 
